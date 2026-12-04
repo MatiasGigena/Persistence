@@ -38,7 +38,7 @@ runs `pi-durable bridge`, which proxies these same NDJSON messages to the existi
 owner-checked Unix socket. The peer remains `socket`. The bridge opens no database,
 flock, model runtime or generic external MCP endpoint; no SSH forwarding is used.
 
-- The server never listens elsewhere: not on a public address, not on `0.0.0.0`. See the invariant in AGENTS.md.
+- The server never listens elsewhere: not on a public address, not on `0.0.0.0`. `test/repo/listeners.test.ts` pins the web listener to `127.0.0.1`, and eslint flags any new `.listen()` for review.
 - Before connecting, a socket client checks that the socket is owned by its own uid, and refuses otherwise.
 - A client message longer than `LIMITS.clientMessage` (4 Mi code units) is not parsed (on the socket, the line
   is skipped up to its newline). The server answers `bad_request` with `id` -1 and keeps the connection. On the

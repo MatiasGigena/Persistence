@@ -42,28 +42,9 @@ smoke test by hand with a real login, such as `pi-durable -p 'Reply with exactly
 For `src/providers/`, also run `--model claude-cli/haiku -p 'Reply with exactly:
 claude-ready'`, and one prompt that makes Pi read a file.
 
-## Test layout
+## Tests
 
-```
-test/host/       CLI parsing, paths, global chat, flock, shutdown, the UiSession
-test/runtime/    reopen, request IDs, recovery, tool opt-in, synchronous FULL, transcript
-test/memory/     log, tree, view, compactor, uniichat extension
-test/agents/     roles, messaging, delivery across close and SIGKILL
-test/schedule/   cron expressions, schedules firing once, late and repeating, cancelling, routing
-test/providers/  claude-cli with a fake CLI, stub MCP server, subscription check
-test/protocol/   wire messages and parsers, item diff and mirror (randomized, seeded)
-test/tools/      browser and its egress proxy, web_fetch, autoreview, show_image, code mode
-test/ui/         the shared wording, the TUI and its panels
-test/server/     hub, auth, Unix socket and WebSocket transports, push, backups, static files
-test/client/     attach, remote session, SSH link and bridge, client config
-test/machines/   routing, the execution broker and the local executor
-test/web/        the web app's DOM-free modules: format, store, link, markdown, cache
-test/usage/      the usage report: daily buckets, sampling, compaction spend
-test/repo/       repo-wide rules: frozen persisted names, docs that match the files
-test/fixtures/   faux models, the fake claude CLI, child-process instances
-```
-
-Put a test next to the area it covers, as `<area>/<name>.test.ts`; tests are typed and
+Put a test next to the area it covers, as `test/<area>/<name>.test.ts` ([docs/architecture.md](docs/architecture.md#module-map) lists the areas); tests are typed and
 linted like the sources. Use `test/fixtures/faux-model.ts` for models, and
 `test/fixtures/fake-claude.ts` (through `PI_DURABLE_CLAUDE_BIN`) instead of a real `claude`.
 Give each test its own temporary data directory.
