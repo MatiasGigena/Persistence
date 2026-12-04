@@ -78,7 +78,7 @@ For `claude-cli/opus`, `high` suits most turns; `xhigh` and `max` think longer o
 plan's limits.
 
 `/tools on` and `/tools off` switch the coding tools the same way, for Pi and every agent, but never persist: every
-launch starts with them off unless it passes `--allow-tools` ([ADR 0009](decisions/0009-tools-opt-in.md)).
+launch starts with them on unless it passes `--no-tools` ([ADR 0025](decisions/0025-protected-folders.md)).
 
 ## Standing agents
 

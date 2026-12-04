@@ -57,6 +57,8 @@ const LITERALS = [
   "'chat.sqlite'", '.lock', "'settings.json'", "'thinkingLevel'", "'subModel'", "'subThinkingLevel'", "'instructions'",
   "'agents'", "'model'", '.unii', "'main'", "'tree'", "'view.json'", "'browser'", 'schedule:${', 'agents:${',
   "'standing'", "'past'", "'archivedAt'",
+  // The memory's `src` keys (docs/memory.md, "Idempotency via src"): appends are deduplicated by them.
+  '`e:${', '`u:${', '`a:${', '`c:${', '`r:${', '`report:${',
 ];
 
 const toolNames = (extension: Extension) => (extension.tools ?? []).map((tool) => tool.name).sort();
