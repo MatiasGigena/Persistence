@@ -38,10 +38,8 @@ A change is done when both pass and the docs below still match the code.
 
 ## Invariants
 
-- **Persisted names are frozen.** Extension names, entry, task, and doc kinds, tool
-  names, memory kinds and `src` keys, and the `chat.sqlite` / `.unii` file layout
-  stay as they are; the full list is in [CONTRIBUTING.md](CONTRIBUTING.md#rules).
-  Renaming one breaks existing chats.
+- **Persisted names are frozen.** `test/repo/persisted-names.test.ts` holds them; renaming one breaks
+  existing chats and needs a migration and an ADR.
 - **One writer.** Every write to the database and its `.unii` directory happens in
   the one host process under the CLI's flock. Launch through `bin/pi-durable`.
 - **Memory is Pi's alone.** The `uniichat` extension acts only on the root

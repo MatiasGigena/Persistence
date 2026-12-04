@@ -59,6 +59,7 @@ test/client/     attach, remote session, SSH link and bridge, client config
 test/machines/   routing, the execution broker and the local executor
 test/web/        the web app's DOM-free modules: format, store, link, markdown, cache
 test/usage/      the usage report: daily buckets, sampling, compaction spend
+test/repo/       repo-wide rules: frozen persisted names, docs that match the files
 test/fixtures/   faux models, the fake claude CLI, child-process instances
 ```
 
@@ -90,28 +91,10 @@ Give each test its own temporary data directory.
 
 ## Rules
 
-- Keep persisted identifiers stable. Existing databases and memory directories
-  depend on them:
-  - extension names `uniichat`, `agents`, `schedule`, `browser`, `web-fetch`, `autoreview`, `show-image` and `codemode`;
-  - entry kinds `agents.report`, `agents.message`, `schedule.fire`, `host.resume-boundary`;
-  - task kinds `agents.anchor`, `agents.deliver` and `schedule.wake`, and their versions;
-  - the doc kind `schedule.registry`, its schedules' fields, and the request ID form `schedule:<task id>:<occurrence>` (ADR 0038);
-  - the doc kind `agents.registry`, and its agents' fields, `standing`, `past`, `session` and `archivedAt` among them;
-  - the `agents.deliver` task memo field `session` (the conversation a message delivery chose);
-  - the optional `session` number (from 1) in `agents.report` entry data;
-  - the protocol ops `agents.archive` and `agents.restore` (ADR 0034), `schedule.cancel` (ADR 0038) and `memory.search` (ADR 0040);
-  - the doc kind `host.usage`, its fields `since`, `last`, `days` and `extra`, and the protocol op `usage` (ADR 0039);
-  - tool names `zoom`, `date`, `spawn_agent`, `list_agents`, `send_message`,
-    `last_message`, `stop_agent`, `delegate`, `schedule`, `list_schedules`, `cancel_schedule`, `web_fetch`, `autoreview`, and the browser's `browser_goto`,
-    `browser_eval`, `browser_console`, `browser_network`, `browser_fill`, `browser_click`,
-    `browser_screenshot`, `browser_close`, `show_image`, and `codemode` (with pi-durable's `pi.codemode.*` docs);
-  - memory kinds `user`, `pi`, `tool`, `echo`, `work`, `note`, and the `src` key formats;
-  - the file names `chat.sqlite`, `<database>.lock`, `settings.json` and its `model`,
-    `thinkingLevel` and `agents` keys (each agent's `model`, `thinkingLevel`, `tools`,
-    `instructions`, `subModel`, `subThinkingLevel`, and the kit names `coding`, `read`,
-    `browser`, `web_fetch`, `autoreview`), the `.unii` directory, and its `main/`, `tree/`, `view.json`,
-    `browser/<agent name, or conversation id for unnamed callers>/`.
-  A change to any of these needs a migration and an ADR.
+- Keep persisted identifiers stable: extension, tool, entry, task and doc names, protocol ops,
+  memory kinds, settings keys and the state's file names. [test/repo/persisted-names.test.ts](test/repo/persisted-names.test.ts)
+  freezes them; add a new one there in the commit that persists it. A change to an existing one
+  needs a migration and an ADR.
 - One writer per database. Keep every write under the CLI's flock.
 - Record each new design decision as an ADR in [docs/decisions/](docs/decisions/).
 - Keep the list of deviations from the UniiChat recipe in
