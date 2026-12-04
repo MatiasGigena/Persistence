@@ -70,24 +70,16 @@ Give each test its own temporary data directory.
 
 ## Code style
 
-- Strict TypeScript in `.ts` files, run by Node's type stripping (Node 22.18 or newer;
-  `engines` asks for 22.19). No build step, no bundler; `tsc` only checks.
-- Erasable syntax only: no `enum`, `namespace`, or parameter properties. Import with
-  `.ts` specifiers, and types with `import type`.
-- No `any`, written or inferred, and no `@ts-ignore`, `@ts-expect-error`, or
-  `@ts-nocheck`. tsc (strict) and typescript-eslint (`no-unsafe-*`) enforce both;
-  tsc also refuses unused locals and imports (`noUnusedLocals`).
-- Parse external data (JSON, IPC, process arguments) as `unknown` and narrow it.
-  Cast only what is genuinely known, and say why.
-- Object shapes are `interface`s; `type` is for unions, intersections, mapped types, and the state of a pi-durable doc
-  or task (`defineDoc`, `defineTask`), which must stay a type alias: an interface has no implicit index signature, so
-  it is not assignable to the JSON types those take.
+- Strict TypeScript run by Node's type stripping: no build step, no bundler. tsc
+  (`erasableSyntaxOnly`, `verbatimModuleSyntax`, `noUnusedLocals`) and eslint enforce the syntax.
+- No `any`, no unsafe use of it, no `@ts-*` or `eslint-disable` comments: tsc and eslint refuse them.
+  Change a rule in `eslint.config.ts` rather than silence it. Narrow external data from `unknown`.
+- Object shapes are `interface`s, except a pi-durable doc or task state, which tsc requires to be a `type`.
 - Use Node built-ins and the pinned `@earendil-works/*` packages. Add a dependency
   only when there is no small alternative.
 - Write terse code: short functions, early returns, no dead code.
 - Comment only the non-obvious why: an invariant, an SDK quirk, a recipe section.
   A function's doc comment states its contract.
-- 2-space indentation, LF, UTF-8 (see [.editorconfig](.editorconfig)).
 
 ## Rules
 

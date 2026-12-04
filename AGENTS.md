@@ -19,9 +19,9 @@ TypeScript that Node runs by type stripping: there is no build step.
 - `src/tools/`: the standing agents' network kits: `browser.ts` (headless Chromium, `browser_*` tools) and
   `web-fetch.ts` (`web_fetch`), `autoreview.ts` (the Reviewer's installed skill helper, fixed P0–P2, through guarded/routed execution), `show-image.ts`, and `codemode.ts` (scripts that call the coding tools, ADR 0033).
 - `src/providers/`: the `claude-cli` provider (official `claude` CLI, stub MCP server) and the `anthropic` subscription check.
-- `src/ui/`: the terminal UI. `text.ts` is the wording the TUI and the web app share (no DOM, Node or pi-tui: the server serves it to the browser); `tui/` renders a `UiSession` with pi-tui (`tui/panels/` holds /agents, /mem, /find, /model and /effort). Nothing in `src/ui/` imports pi-durable.
-- `src/protocol/`: the wire protocol ([docs/protocol.md](docs/protocol.md)), shared by Node and the browser, so no `node:` or DOM imports: `messages.ts` (types, ops, codes, limits), `parse.ts`, `diff.ts` (server side), `mirror.ts` (client side), `version.ts`, `lines.ts` (NDJSON framing), `session.ts` (the session contract: `UiSession`, `ChatItem`, `SessionStatus`…, type-only), `errors.ts` (the session's typed refusals `NotFound` and `Unavailable`, which the server maps to wire codes), `util.ts` (`isRecord`, `errorMessage`,
-  `errorCode`, `cutBytes` and the throwing narrowers `obj`, `str`, `int`, `list`…: use these, never a local copy).
+- `src/ui/`: the terminal UI. `text.ts` is the wording the TUI and the web app share; `tui/` renders a `UiSession` with pi-tui (`tui/panels/` holds /agents, /mem, /find, /model and /effort).
+- `src/protocol/`: the wire protocol ([docs/protocol.md](docs/protocol.md)), shared by Node and the browser: `messages.ts` (types, ops, codes, limits), `parse.ts`, `diff.ts` (server side), `mirror.ts` (client side), `version.ts`, `lines.ts` (NDJSON framing), `session.ts` (the session contract: `UiSession`, `ChatItem`, `SessionStatus`…, type-only), `errors.ts` (the session's typed refusals `NotFound` and `Unavailable`, which the server maps to wire codes), `util.ts` (`isRecord`, `errorMessage`,
+  `errorCode`, `cutBytes` and the throwing narrowers `obj`, `str`, `int`, `list`…).
 - `src/server/`: `pi-durable serve`: hub, connections, Unix socket and WebSocket transports, auth, push, backup.
 - `src/client/`: attached TUI and SSH connector: `attach.ts`, `remote-session.ts`, `unix-link.ts`, `admin.ts` (the CLI's admin commands over the socket); `config.ts` and `remote.ts` select the central server before local chat resolution, `ssh-link.ts` and `bridge.ts` carry the socket over SSH, `machine-executor.ts` runs guarded tools with a durable local ledger, `machine-link.ts` wires it to the session.
 - Machine routing spans four files: `src/runtime/routing.ts` (persisted per-request, run and agent-session execution targets), `src/server/machines.ts` (authenticated connector dispatch, never host fallback), `src/protocol/machines.ts` (the wire shapes) and `src/client/machine-executor.ts` (the connector's guarded execution).
@@ -49,8 +49,8 @@ A change is done when both pass and the docs below still match the code.
   and occurrence, and memory appends are keyed by `src`. Keep every replay path idempotent.
 - **Tools on, held to protected folders.** A local launch and `serve` start with coding tools on unless
   `--no-tools` is passed (ADR 0025). Every tool runs through `GuardedEnv` (`src/runtime/guard.ts`): the chat's
-  state and credentials hidden, system folders read-only, bash in bubblewrap; never hand the tools a bare
-  `NodeExecutionEnv` outside tests (`openInstance` requires a `protection`; only tests pass `'unguarded'`). `/tools on|off`
+  state and credentials hidden, system folders read-only, bash in bubblewrap (eslint refuses a bare `NodeExecutionEnv`
+  elsewhere). `/tools on|off`
   switches them for the current launch only; never persist that choice. Launch config and the toggle share
   one tool list (`piTools`), and both reconfigure Pi and its agents. Remote SSH connectors have an additional
   local grant: their tools start **off** unless `--allow-tools` is explicit or `/tools on` confirms them. Neither
@@ -71,8 +71,6 @@ A change is done when both pass and the docs below still match the code.
 - **No unauthenticated listener.** The server listens on loopback TCP (behind `tailscale serve`, with login,
   device and origin checks) or a 0600 Unix socket only; never on a public address. See
   [docs/protocol.md](docs/protocol.md#authentication).
-- **No `any`.** tsc strict and eslint `no-unsafe-*` must stay at zero; never add
-  suppression comments. Parse external data as `unknown` and narrow it.
 - **State stays local.** Commit only source, tests, and docs: never `*.sqlite*`,
   `*.lock`, `*.unii/`, `auth.json`, or `.env`.
 
