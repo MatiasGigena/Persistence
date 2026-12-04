@@ -48,8 +48,8 @@ AGENTS.md's "Changing X: update docs/Y" routing told them to.
   about 21% more turns, mostly spent reading and editing docs.
 - **Neutral:** the invariants and the map. Each invariant the tasks touched (persisted names, exactly-once
   delivery, replay safety) was already held by a test. 8 of the 9 T2 runs added a persisted name and registered it
-  in `test/repo/persisted-names.test.ts`, in every condition, because the failing test told them to. The prose
-  list in CONTRIBUTING.md was never opened.
+  in `test/repo/persisted-names.test.ts`, in every condition, because the failing test told them to.
+  CONTRIBUTING.md was never opened.
 
 ## Limits
 
