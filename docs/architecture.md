@@ -376,7 +376,7 @@ Memory kinds: `user`, `pi`, `tool`, `echo`, `work`, `note`.
 | `src/server/push.ts` | `createPush`: Web Push on `node:crypto` (VAPID, aes128gcm), the key pair in `serve/vapid.json` and the subscriptions in `serve/push.json`; the `PushNotifier` the hub calls |
 | `tsconfig.json` | Strict TypeScript for `tsc` (no emit): erasable syntax only, `.ts` import specifiers |
 | `eslint.config.ts` | typescript-eslint rules: no `any`, written or inferred, and no suppression comments |
-| `test/repo/` | Repo-wide rules as tests: the frozen persisted names, docs that match the files, tracked state, the loopback listener |
+| `test/repo/` | Repo-wide rules as tests: the frozen persisted names, docs that match the files and follow source changes, tracked state, the loopback listener |
 | `test/host/` | CLI parsing, paths, global chat, flock, shutdown, the `UiSession` over pi-durable (chat items, agents, memory) |
 | `test/runtime/` | Reopen, request IDs, recovery, tool opt-in, synchronous FULL, transcript, protected folders, Pi's SSH agent |
 | `test/memory/` | Log, tree, view, compactor, extension |
