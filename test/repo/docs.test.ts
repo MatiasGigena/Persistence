@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { OPS } from '../../src/protocol/messages.ts';
 
 const ARCHITECTURE = 'docs/architecture.md';
 
@@ -47,4 +48,10 @@ test('every repo path the root instructions name exists', async () => {
     }
   }
   assert.deepEqual(missing, []);
+});
+
+test('docs/protocol.md names every op', async (t) => {
+  if (!existsSync('docs/protocol.md')) return t.skip('no docs/protocol.md');
+  const doc = await readFile('docs/protocol.md', 'utf8');
+  assert.deepEqual(OPS.filter((op) => !doc.includes(`\`${op}\``)), []);
 });
