@@ -290,6 +290,7 @@ Memory kinds: `user`, `pi`, `tool`, `echo`, `work`, `note`.
 | `src/runtime/input.ts` | `userInput`: the user message a send becomes (text and images), shared by the runtime and routing |
 | `src/runtime/thinking.ts` | `THINKING` and `isThinkingLevel`: the reasoning efforts the CLI, settings and `/effort` accept |
 | `src/runtime/sdk.ts` | `SDK`: the Pi release the packages are pinned at, named by `--help`, `--version` and the unknown-model error |
+| `src/runtime/guard.ts` | `GuardedEnv` and `Protection` (ADR 0025): the coding tools' environment with the chat's state and credentials hidden and system folders read-only, by real path; bash in bubblewrap; the user's SSH and GPG agents hidden |
 | `src/runtime/files.ts` | `atomicWrite` and `appendJson`: fsynced writes for settings, the server's stores and the memory directory |
 | `src/runtime/console.ts` | `redirectConsole`: console.error and console.warn as chat notices while the TUI or the server runs |
 | `src/memory/index.ts` | Public exports of the memory |
@@ -362,6 +363,7 @@ Memory kinds: `user`, `pi`, `tool`, `echo`, `work`, `note`.
 | `src/web/index.html`, `manifest.webmanifest`, `offline.html`, `styles.css`, icons | The installable app shell; the only inline script is the `marked` import map, allowed by its CSP hash; `modulepreload` links fetch every startup module at once (ADR 0032) |
 | `src/web/main.ts` | Boots the app: screens changed by view transitions, the first load shown once whole (boot screen, then the chat's skeleton if it takes a while), pairing screen, header, and the wiring of the link to the store, composer and banner |
 | `src/web/composer.ts`, `banner.ts`, `storage.ts` | `Composer`: the message box, its draft, the tray and the one send, steer and stop button, sending through the `Outbox`; `Banner`: the connection line and its retry button; `load`/`save`: web storage that tolerates being unavailable |
+| `src/web/attach.ts` | Composer images (ADR 0031): pasted, dropped or picked files as `ChatImage`s that pass the server's check; one too large or of another type redrawn as JPEG |
 | `src/web/tray.ts` | `AttachmentTray`: the images attached to the next message, their tiles and the files being read (ADR 0031) |
 | `src/web/outbox.ts`, `link-state.ts` | DOM-free: `Outbox` (sends not yet admitted, resent by request id after a reconnect) and `linkStep` (what a link state means for the banner, pairing, "gone" and reload screens) |
 | `src/web/link.ts` | WebSocket client: `/api/me` check, hello/welcome, ping, reconnect with backoff, close codes |
@@ -374,6 +376,7 @@ Memory kinds: `user`, `pi`, `tool`, `echo`, `work`, `note`.
 | `src/server/push.ts` | `createPush`: Web Push on `node:crypto` (VAPID, aes128gcm), the key pair in `serve/vapid.json` and the subscriptions in `serve/push.json`; the `PushNotifier` the hub calls |
 | `tsconfig.json` | Strict TypeScript for `tsc` (no emit): erasable syntax only, `.ts` import specifiers |
 | `eslint.config.ts` | typescript-eslint rules: no `any`, written or inferred, and no suppression comments |
+| `test/repo/` | Repo-wide rules as tests: the frozen persisted names, docs that match the files |
 | `test/host/` | CLI parsing, paths, global chat, flock, shutdown, the `UiSession` over pi-durable (chat items, agents, memory) |
 | `test/runtime/` | Reopen, request IDs, recovery, tool opt-in, synchronous FULL, transcript, protected folders, Pi's SSH agent |
 | `test/memory/` | Log, tree, view, compactor, extension |

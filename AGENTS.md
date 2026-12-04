@@ -78,7 +78,7 @@ A change is done when both pass and the docs below still match the code.
 
 ## Docs
 
-- Changing the turn flow, persistence, or a file's place: [docs/architecture.md](docs/architecture.md).
+- Changing the turn flow or persistence: [docs/architecture.md](docs/architecture.md) (`test/repo/docs.test.ts` holds its module map to the files).
 - Changing install, paths, recovery, or backups: [docs/operations.md](docs/operations.md).
 - Changing `src/memory/`: [docs/memory.md](docs/memory.md); keep its recipe deviations list current.
 - Changing `src/agents/`: [docs/agents.md](docs/agents.md).

@@ -99,7 +99,6 @@ Give each test its own temporary data directory.
 - Record each new design decision as an ADR in [docs/decisions/](docs/decisions/).
 - Keep the list of deviations from the UniiChat recipe in
   [docs/memory.md](docs/memory.md) current when you change `src/memory/`.
-- Update [docs/architecture.md](docs/architecture.md) when you add, move, or remove a file.
 - Commit no state: no `*.sqlite`, WAL or SHM files, `.lock` files, `.unii`
   directories, `auth.json`, or `.env`.
 
