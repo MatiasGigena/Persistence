@@ -91,12 +91,10 @@ Give each test its own temporary data directory.
 - Record each new design decision as an ADR in [docs/decisions/](docs/decisions/).
 - Keep the list of deviations from the UniiChat recipe in
   [docs/memory.md](docs/memory.md) current when you change `src/memory/`.
-- Commit no state: no `*.sqlite`, WAL or SHM files, `.lock` files, `.unii`
-  directories, `auth.json`, or `.env`.
 
 ## Commits
 
-- Subject: imperative, at most 72 characters, optionally prefixed by the area
+- Subject: imperative, at most 72 characters (CI checks the length), optionally prefixed by the area
   (`memory:`, `agents:`, `host:`, `runtime:`, `docs:`).
   Example: `memory: retry failed leaves on the next append`.
 - Body: what changed and why, wrapped at 72 columns. Mention breaking changes.

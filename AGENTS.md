@@ -71,8 +71,6 @@ A change is done when both pass and the docs below still match the code.
 - **No unauthenticated listener.** The server listens on loopback TCP (behind `tailscale serve`, with login,
   device and origin checks) or a 0600 Unix socket only; never on a public address. See
   [docs/protocol.md](docs/protocol.md#authentication).
-- **State stays local.** Commit only source, tests, and docs: never `*.sqlite*`,
-  `*.lock`, `*.unii/`, `auth.json`, or `.env`.
 
 ## Docs
 
