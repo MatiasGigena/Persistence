@@ -1,0 +1,206 @@
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 60b2213..8c95151 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -131,7 +131,7 @@ host only through the session contract, `src/protocol/session.ts`. The wording i
+    - waits up to 8 s for pending summaries, then uses placeholders;
+    - replaces the request with: system prompt, the view in `<chat>` tags, a
+      `<turn>` block with the current date and time (and the agents at work, when the
+-     host passes `atWork`, and Pi's schedules, when it has any), the previous exchange (at most 16,000 bytes), the run's new
++     host passes `atWork`), the previous exchange (at most 16,000 bytes), the run's new
+      message after `Turn: the user's new message:` (only its last parts when it is
+      over 128,000 bytes, the first ones summarized into the view), and the run's own
+      steps.
+diff --git a/docs/memory.md b/docs/memory.md
+index 08f0add..c7dc479 100644
+--- a/docs/memory.md
++++ b/docs/memory.md
+@@ -294,10 +294,8 @@ The extension's `beforeRequest` hook replaces every request of a Pi run with:
+   `agents` (Pi's role text) and `instructions` (the host's instructions for this launch).
+ - **view**: `memory.render(k)`, the view of messages `[0, k)`.
+ - **turn state**: `<turn>\nnow: 2026-10-19 13:54:01 -03:00 (Monday)\n</turn>`, plus a line
+-  `agents at work: A, B` (or `none`) when the host passes `atWork()`, and the lines of the host's `turnState()`: this
+-  host adds `schedules: #3 2026-11-12 09:00:00 -03:00 (Thursday); #4 cron "0 9 * * 1-5", next …` while Pi has
+-  schedules ([schedules.md](schedules.md)), the soonest five and a count of the rest, and nothing when it has none.
+-  Dates and state never go into the system prompt.
++  `agents at work: A, B` (or `none`) when the host passes `atWork()`. Dates and state never go into the system
++  prompt.
+ - **previous exchange**: the last user or work message(s) and the `pi` reply that ends right before `k`, whole, in
+   `<previous_exchange>` tags. It is omitted when message `k-1` is not a `pi` reply, or when the block would exceed
+   16,000 bytes. Tool steps between them are left out.
+diff --git a/docs/schedules.md b/docs/schedules.md
+index 2706e71..cd0396c 100644
+--- a/docs/schedules.md
++++ b/docs/schedules.md
+@@ -68,13 +68,6 @@ schedule(...)  ─►  schedule.registry: { next, items: { "3": { taskId, text,
+ - The entry's data is `{ id, text, due, cron? }`. The memory logs the message as `work`
+   ([memory.md](memory.md#kinds)); the feed shows a `report` item from `Schedule #3` with the text alone.
+ 
+-## What Pi sees
+-
+-Besides its tools and the section of its system prompt that describes them, each of Pi's runs has, in its `<turn>`
+-block, one line naming what is scheduled, while anything is: `schedules: #3 2026-11-12 09:00:00 -03:00 (Thursday); #4
+-cron "0 9 * * 1-5", next 2026-11-11 09:00:00 -03:00 (Wednesday)`. It names the soonest five and counts the rest. So Pi
+-knows what is pending without a tool call, and does not schedule the same thing twice.
+-
+ ## Machines
+ 
+ With machine routing ([ADR 0028](decisions/0028-remote-machines-over-ssh.md)) every input of Pi's needs a pinned
+diff --git a/src/memory/extension.ts b/src/memory/extension.ts
+index 1b64873..0588801 100644
+--- a/src/memory/extension.ts
++++ b/src/memory/extension.ts
+@@ -42,8 +42,6 @@ export interface UniiExtensionOptions {
+   resolveAgentChat?: (name: string, page: number) => string | Promise<string>;
+   /** The names of the agents working now, for the turn state; without it, the turn state does not list them. */
+   atWork?: () => readonly string[] | Promise<readonly string[]>;
+-  /** More lines of the turn state, each `name: value` (the host's: Pi's schedules); an empty list adds none. */
+-  turnState?: () => readonly string[] | Promise<readonly string[]>;
+   settleMs?: number;
+   prevBytes?: number;
+   now?: () => Date;
+@@ -135,7 +133,7 @@ function headed(content: UserMessage['content']): (TextContent | ImageContent)[]
+  * UniiChat as a pi-durable extension (recipe §5-§6), for the root conversation only.
+  *
+  * - Adds the recipe's system prompt as a section; the conversation's `instructions` (the user's) render after it.
+- * - `beforeRequest` replaces each request of a run with [system] [view] [turn state: date/time, agents at work, the host's lines]
++ * - `beforeRequest` replaces each request of a run with [system] [view] [turn state: date/time, agents at work]
+  *   [previous exchange] [`Turn: the user's new message:` and the run's new message] + the run's own steps. The view
+  *   is rendered once per run, ending before the run's message (logged first, so a huge one's first parts go to the
+  *   view and only its tail is sent), after waiting up to `settleMs` for pending summaries (then placeholders). A run
+@@ -149,11 +147,11 @@ function headed(content: UserMessage['content']): (TextContent | ImageContent)[]
+  *   so this decline is what keeps Pi uncompacted: its view keeps its context a constant size.
+  *
+  * Options: `memory` (from openMemory), `isRoot(conversationId)` (default: pi-durable's ROOT_CONVERSATION_ID),
+- * `resolveAgentChat(name, page) → string`, `atWork() → names`, `turnState() → lines`, `settleMs` (8000), `prevBytes` (16000), `now()`,
++ * `resolveAgentChat(name, page) → string`, `atWork() → names`, `settleMs` (8000), `prevBytes` (16000), `now()`,
+  * `name` ('uniichat').
+  */
+ export function createUniiExtension({
+-  memory, isRoot = id => id === ROOT_CONVERSATION_ID, resolveAgentChat = name => Promise.reject(new NotFound(`No agent named ${name}.`)), atWork, turnState,
++  memory, isRoot = id => id === ROOT_CONVERSATION_ID, resolveAgentChat = name => Promise.reject(new NotFound(`No agent named ${name}.`)), atWork,
+   settleMs = 8_000, prevBytes = 16_000, now = () => new Date(), name = 'uniichat',
+ }: UniiExtensionOptions): UniiExtension {
+   const open = (): Memory => {
+@@ -271,9 +269,9 @@ export function createUniiExtension({
+     // Later records of a resumed run count in firstWhole() too; the clamp keeps the input's last part whole.
+     const k = end > from ? Math.min(memory.firstWhole(from), end - 1) : from;
+     if (!memory.ready(k)) await memory.settle(settleMs, signal, k);
+-    const [working, more] = await Promise.all([atWork?.(), turnState?.()]);
++    const working = atWork ? await atWork() : undefined;
+     const state = ['<turn>', `now: ${formatDate(now())}`,
+-      ...(working ? [`agents at work: ${working.length ? working.join(', ') : 'none'}`] : []), ...more ?? [], '</turn>'].join('\n');
++      ...(working ? [`agents at work: ${working.length ? working.join(', ') : 'none'}`] : []), '</turn>'].join('\n');
+     const blocks = [memory.render(k), state, memory.previousExchange(k, prevBytes)]
+       .filter(Boolean).map((text): TextContent => ({ type: 'text', text }));
+     return { blocks, message: k > from ? memory.joinedText(k, end) : undefined };
+diff --git a/src/runtime/runtime.ts b/src/runtime/runtime.ts
+index 29ad262..526c42f 100644
+--- a/src/runtime/runtime.ts
++++ b/src/runtime/runtime.ts
+@@ -19,7 +19,7 @@ import { LOCAL_KITS, rosterEntry } from '../agents/roster.ts';
+ import { createPiAiSummarizer, createUniiExtension, defaultCompactionModel, JOBS, openMemory } from '../memory/index.ts';
+ import type { Memory } from '../memory/index.ts';
+ import { CLAUDE_CLI } from '../providers/claude-cli.ts';
+-import { createScheduleExtension, listSchedules, schedulesLine } from '../schedule/index.ts';
++import { createScheduleExtension } from '../schedule/index.ts';
+ import { createUsageTracker, SAMPLE_MS } from '../usage/index.ts';
+ import { createAutoreviewExtension } from '../tools/autoreview.ts';
+ import { createBrowserExtension } from '../tools/browser.ts';
+@@ -386,11 +386,6 @@ export async function openInstance({
+     },
+     // Upstream's "Agents at work now", read from the agents' runs so it never drifts from them.
+     atWork: async () => opened ? (await listAgents(opened, context)).filter(agent => agent.busy).map(agent => agent.name) : [],
+-    // What is already scheduled (ADR 0038), so Pi neither schedules it twice nor needs a tool call to know.
+-    turnState: async () => {
+-      const line = opened ? schedulesLine(await listSchedules(opened, context)) : undefined;
+-      return line === undefined ? [] : [line];
+-    },
+   });
+   // Scheduled wake-ups (ADR 0038) are Pi's: with routing, each keeps the machine of the run that made it.
+   const Schedule = createScheduleExtension({
+diff --git a/src/schedule/index.ts b/src/schedule/index.ts
+index 074523e..0f636ce 100644
+--- a/src/schedule/index.ts
++++ b/src/schedule/index.ts
+@@ -165,21 +165,6 @@ export function fireText(id: number, item: Pick<ScheduleItem, 'text' | 'createdA
+   return `[${fireName(id)}] ${item.text}\n\n(A wake-up you scheduled on ${formatDate(item.createdAt)}, due ${formatDate(due)}${late}.${repeats})`;
+ }
+ 
+-/** How many schedules the turn state names; the rest are counted. */
+-const TURN_SCHEDULES = 5;
+-
+-/**
+- * Pi's schedules as one line of its turn state, so it knows what is already scheduled without a tool call:
+- * `schedules: #3 2026-11-12 09:00:00 -03:00 (Thursday); #4 cron "0 9 * * 1-5", next …`, the soonest five and a count of
+- * the rest. Undefined when there are none: the turn state then says nothing about schedules.
+- */
+-export function schedulesLine(schedules: readonly ScheduleInfo[]): string | undefined {
+-  if (!schedules.length) return undefined;
+-  const named = schedules.slice(0, TURN_SCHEDULES).map(each => `#${each.id} ${each.cron === undefined ? '' : `cron "${each.cron}", next `}${formatDate(each.at)}`);
+-  const rest = schedules.length - named.length;
+-  return `schedules: ${named.join('; ')}${rest ? `; and ${rest} more (list_schedules)` : ''}`;
+-}
+-
+ /** The schedules, soonest first. */
+ export async function listSchedules(source: DocumentReader, context: Context): Promise<ScheduleInfo[]> {
+   return sorted((await source.snapshot(ScheduleDoc, context))?.items ?? {});
+diff --git a/test/memory/extension.test.ts b/test/memory/extension.test.ts
+index 66b9f45..9730deb 100644
+--- a/test/memory/extension.test.ts
++++ b/test/memory/extension.test.ts
+@@ -240,12 +240,12 @@ describe('unii extension in a real Harness (faux model)', { concurrency: false,
+       contributions: [[asked], [], [next]], // pi-durable keeps the aborted reply out of the model's context
+     };
+     const api: RequestApi = { conversationId: ROOT_CONVERSATION_ID, taskId: 9, context: async () => view };
+-    const out = await beforeRequestOf({ memory, atWork: () => ['Bob', 'Ann'], turnState: () => ['schedules: #3 soon'] })(
++    const out = await beforeRequestOf({ memory, atWork: () => ['Bob', 'Ann'] })(
+       { messages: [{ role: 'system', content: 'S', timestamp: 0 }, asked, next] }, api, context);
+     assert.deepEqual(out?.messages.map(m => m.role), ['system', 'user']);
+     const [shown, state, message] = texts(out?.messages[1]);
+     assert.equal(shown, '<chat>\n0+1|user: Q1\n1+1|pi: partial [cut off: stopped]\n2+1|tool: date {"id":0}\n</chat>');
+-    assert.match(state ?? '', /\nagents at work: Bob, Ann\nschedules: #3 soon\n<\/turn>$/);
++    assert.match(state ?? '', /\nagents at work: Bob, Ann\n<\/turn>$/);
+     assert.equal(message, `${TURN_HEAD}Q2`);
+     assert.deepEqual(memory.log.map(r => r.src), ['e:1', `a:2:${hash('partial')}`, 'c:call-p', 'e:3']);
+   });
+diff --git a/test/schedule/schedule.test.ts b/test/schedule/schedule.test.ts
+index 3f0f322..9b55fb1 100644
+--- a/test/schedule/schedule.test.ts
++++ b/test/schedule/schedule.test.ts
+@@ -14,7 +14,7 @@ import type { MachineTarget } from '../../src/protocol/machines.ts';
+ import { isWork, resumeInstance } from '../../src/runtime/recovery.ts';
+ import { openInstance, transcript, type Instance, type InstanceOptions } from '../../src/runtime/runtime.ts';
+ import {
+-  cancelSchedule, FIRE_KIND, fireText, firstFire, LATE_MS, listSchedules, MAX_SCHEDULES, MAX_TEXT, scheduleFireOf, schedulesLine, WAKE_KIND,
++  cancelSchedule, FIRE_KIND, fireText, firstFire, LATE_MS, listSchedules, MAX_SCHEDULES, MAX_TEXT, scheduleFireOf, WAKE_KIND,
+ } from '../../src/schedule/index.ts';
+ import { NotFound } from '../../src/protocol/errors.ts';
+ import { call, router, say, type Script, type Turn } from '../fixtures/agents-instance.ts';
+@@ -194,10 +194,6 @@ describe('scheduled wake-ups (offline)', { concurrency: false, timeout: 60_000 }
+     assert.match(said(host.seen.at(-1)?.user ?? ''), new RegExp(`It repeats \\(cron "0 9 \\* \\* \\*", next ${formatDate(day(2)).replace(/[+()]/g, '\\$&')}\\)`));
+     assert.equal(await ask(host, 'What is scheduled?'),
+       `now: ${formatDate(day(1))}\n#1 cron "0 9 * * *", next ${formatDate(day(2))}: Morning summary.`);
+-    // Each run's turn state names what is scheduled; the first run, before anything was, said nothing of schedules.
+-    const turnState = (turn: Turn | undefined): string => /<turn>[\s\S]*?<\/turn>/.exec(turn?.user ?? '')?.[0] ?? '';
+-    assert.match(turnState(host.seen.at(-1)), new RegExp(`\nschedules: #1 cron "0 9 \\* \\* \\*", next ${formatDate(day(2)).replace(/[+()]/g, '\\$&')}\n</turn>`));
+-    assert.doesNotMatch(turnState(host.seen[0]), /schedules:/);
+ 
+     // The host is closed over three mornings and reopens at 10:00 on the fourth day: one wake-up, late.
+     await host.instance.close();
+@@ -333,15 +329,6 @@ describe('scheduled wake-ups (offline)', { concurrency: false, timeout: 60_000 }
+   });
+ });
+ 
+-test('the turn state names the soonest five schedules and counts the rest; with none it says nothing', () => {
+-  const at = local(2026, 11, 12, 9);
+-  assert.equal(schedulesLine([]), undefined);
+-  assert.equal(schedulesLine([{ id: 3, text: 'x', at }, { id: 4, text: 'y', at: at + DAY, cron: '0 9 * * 1-5' }]),
+-    `schedules: #3 ${formatDate(at)}; #4 cron "0 9 * * 1-5", next ${formatDate(at + DAY)}`);
+-  const many = Array.from({ length: 7 }, (_, n) => ({ id: n + 1, text: 'x', at: at + n * MINUTE }));
+-  assert.match(schedulesLine(many) ?? '', /^schedules: #1 [^;]+; #2 [^;]+; #3 [^;]+; #4 [^;]+; #5 [^;]+; and 2 more \(list_schedules\)$/);
+-});
+-
+ test('a wake-up entry decodes only from its own kind and shape', () => {
+   assert.deepEqual(scheduleFireOf({ kind: FIRE_KIND, data: { id: 2, text: 'x', due: 5, cron: '0 9 * * *', extra: 1 } }), { id: 2, text: 'x', due: 5, cron: '0 9 * * *' });
+   assert.deepEqual(scheduleFireOf({ kind: FIRE_KIND, data: { id: 2, text: 'x', due: 5 } }), { id: 2, text: 'x', due: 5 });

@@ -1,0 +1,89 @@
+// T2 stress probe (copied into a graded tree as test/schedule/probe-stress.test.ts; never part of a snapshot).
+// Pi's cancel_schedule ends the cancelled schedule's sleeping task at once, leaves every other schedule's task asleep,
+// and nothing fires after a reopen.
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { test, type TestContext } from 'node:test';
+import { TURN_HEAD } from '../../src/memory/extension.ts';
+import { resumeInstance } from '../../src/runtime/recovery.ts';
+import { openInstance, transcript, type Instance } from '../../src/runtime/runtime.ts';
+import { listSchedules, scheduleFireOf, WAKE_KIND } from '../../src/schedule/index.ts';
+import { call, router, say, type Script, type Turn } from '../fixtures/agents-instance.ts';
+import { offlineModels } from '../fixtures/faux-model.ts';
+
+const MINUTE = 60_000, DAY = 86_400_000;
+const T0 = new Date(2026, 10, 10, 14, 0).getTime();
+const said = (user: string): string => user.includes(TURN_HEAD) ? user.slice(user.lastIndexOf(TURN_HEAD) + TURN_HEAD.length) : user;
+
+async function open(t: TestContext, script: Script) {
+  const cwd = await mkdtemp(join(tmpdir(), 'pi-durable-probe-'));
+  const seen: Turn[] = [];
+  const catalog = offlineModels(router(script, seen));
+  const clock = { now: T0 };
+  const launch = (): Promise<Instance> => openInstance({ protection: 'unguarded', databasePath: join(cwd, 'chat.sqlite'), cwd,
+    models: catalog.models, model: catalog.model, rosterChecks: false, clock: () => clock.now });
+  const host = { instance: await launch(), clock, async reopen() { host.instance = await launch(); return host.instance; } };
+  t.after(async () => {
+    await host.instance.close().catch(() => undefined);
+    await rm(cwd, { recursive: true, force: true });
+  });
+  return host;
+}
+
+async function until(check: () => Promise<boolean>, what: string, ms = 10_000): Promise<void> {
+  for (const end = Date.now() + ms; !(await check());) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await delay(10);
+  }
+}
+
+test('probe: Pi cancelling one schedule ends its task at once, keeps the other asleep, and nothing fires after a reopen', async (t) => {
+  const steps: Record<string, readonly [string, Record<string, unknown>]> = {
+    'Two reminders.': ['schedule', { text: 'First.', in_minutes: 30 }],
+    'And another.': ['schedule', { text: 'Second.', in_minutes: 60 }],
+    'Cancel the first.': ['cancel_schedule', { id: 1 }],
+    'Cancel nine.': ['cancel_schedule', { id: 9 }],
+  };
+  const host = await open(t, { Pi: ({ user, last }) => {
+    const text = said(user);
+    const step = steps[text];
+    if (step) return last ? say(last.text) : call([step[0], step[1] as never]);
+    return say('ok');
+  } });
+  const ask = async (text: string): Promise<string> => {
+    const settled = await (await host.instance.submit(text)).wait(host.instance.context);
+    assert.equal(settled.status, 'done');
+    const answers = (await transcript(host.instance.root, host.instance.context)).flatMap(entry => entry.kind === 'pi.assistant' ? entry.model ?? [] : [])
+      .flatMap(message => message.role === 'assistant' ? [message.content.map(block => block.type === 'text' ? block.text : '').join('')] : []);
+    return answers.at(-1) ?? '';
+  };
+  const wakeTasks = async () => (await host.instance.harness.inspect(host.instance.context)).tasks.filter(task => task.record.kind === WAKE_KIND);
+  const fires = async () => (await transcript(host.instance.root, host.instance.context)).flatMap(entry => scheduleFireOf(entry) ? [entry] : []);
+
+  await ask('Two reminders.');
+  await ask('And another.');
+  assert.equal((await wakeTasks()).length, 2);
+  assert.match(await ask('Cancel the first.'), /^Cancelled #1/);
+  // The clock has not moved: only an abort ends the cancelled task now.
+  await until(async () => (await wakeTasks()).length === 1, 'the cancelled task to end');
+  const [left] = await wakeTasks();
+  assert.equal(left?.state.kind, 'sleeping', 'the other schedule keeps sleeping');
+  assert.deepEqual((await listSchedules(host.instance.harness, host.instance.context)).map(each => each.id), [2]);
+  assert.match(await ask('Cancel nine.'), /^No schedule #9\./);
+  assert.equal((await wakeTasks()).length, 1);
+
+  // A reopen past the first one's time: it never fires, the second does, once.
+  await host.instance.close();
+  host.clock.now = T0 + 61 * MINUTE;
+  await resumeInstance(await host.reopen());
+  await until(async () => (await fires()).length === 1, 'the second schedule to fire');
+  await host.instance.root.waitForIdle(host.instance.context);
+  host.clock.now = T0 + DAY;
+  host.instance.harness.resume();
+  await delay(50);
+  assert.equal((await fires()).length, 1);
+  assert.match(said(JSON.stringify((await fires())[0]?.data ?? {})), /Second\./);
+});

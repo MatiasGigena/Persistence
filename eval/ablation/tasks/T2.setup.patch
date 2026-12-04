@@ -1,0 +1,90 @@
+diff --git a/docs/schedules.md b/docs/schedules.md
+index 2706e71..1a13077 100644
+--- a/docs/schedules.md
++++ b/docs/schedules.md
+@@ -60,8 +60,7 @@ schedule(...)  ─►  schedule.registry: { next, items: { "3": { taskId, text,
+   does, so a call rerun after a crash schedules nothing twice.
+ - A delivery that fails (not a closing host, which just reruns it) is reported and tried again a minute later, five
+   times; then the schedule is dropped with a report, rather than listed forever without firing.
+-- Cancelling removes the record, then aborts the sleeping task. A task that could not be aborted finds no record
+-  when it wakes, and ends without submitting. An aborted `schedule.wake` task removes its record.
++- An aborted `schedule.wake` task removes its record.
+ - The message is `[Schedule #3] text`, a blank line, and `(A wake-up you scheduled on …, due …[; delivered late, at
+   …: the host was not running then].[ It repeats (cron "…", next …); cancel_schedule(3) stops it.])`. Late means more
+   than two minutes after it was due.
+diff --git a/src/runtime/runtime.ts b/src/runtime/runtime.ts
+index 29ad262..14c5d4e 100644
+--- a/src/runtime/runtime.ts
++++ b/src/runtime/runtime.ts
+@@ -393,10 +393,8 @@ export async function openInstance({
+     },
+   });
+   // Scheduled wake-ups (ADR 0038) are Pi's: with routing, each keeps the machine of the run that made it.
+-  const Schedule = createScheduleExtension({
+-    abortTask: async (id, abortContext) => { await opened?.abortTask(id, abortContext); },
+-    ...routing ? { routing: { current: tx => routing.runTarget(tx), pin: (tx, requestId, target) => routing.pinRequest(tx, requestId, target) } } : {},
+-  });
++  const Schedule = createScheduleExtension(routing ? { routing: { current: tx => routing.runTarget(tx),
++    pin: (tx, requestId, target) => routing.pinRequest(tx, requestId, target) } } : {});
+   // Spawned agents copy Pi's choices, then standing ones their roster entry's; the chat's memory and its schedules are
+   // Pi's alone.
+   const childAgent: AgentChange = { extensions: { remove: [Unii, Schedule] } };
+diff --git a/src/schedule/index.ts b/src/schedule/index.ts
+index 074523e..051cce8 100644
+--- a/src/schedule/index.ts
++++ b/src/schedule/index.ts
+@@ -87,11 +87,6 @@ export interface ScheduleRouting {
+ /** Options of `createScheduleExtension()`. */
+ export interface ScheduleOptions {
+   readonly routing?: ScheduleRouting;
+-  /**
+-   * Aborts a cancelled schedule's sleeping task (the Harness's `abortTask`), so it does not linger until its time. A
+-   * tool cannot abort a task it does not own; without this, the task ends by itself when it next wakes.
+-   */
+-  readonly abortTask?: (id: TaskId, context: Context) => Promise<unknown>;
+ }
+ 
+ /** The schedule extension; its `tools` are what the host enables for Pi. */
+@@ -305,7 +300,7 @@ const SECTION = [
+  * machine for its wake-ups; one made on the server follows the server.
+  */
+ export function createScheduleExtension(options: ScheduleOptions = {}): ScheduleExtension {
+-  const { routing, abortTask } = options;
++  const { routing } = options;
+   const { Wake } = wakes(options);
+ 
+   const schedule = defineTool({
+@@ -371,16 +366,12 @@ export function createScheduleExtension(options: ScheduleOptions = {}): Schedule
+     replay: 'safe',
+     execute: async ({ id }, api, context) => {
+       if (api.conversationId !== ROOT_CONVERSATION_ID) return reply(PI_ONLY);
+-      const taskId = (await api.snapshot(ScheduleDoc, context))?.items[String(id)]?.taskId;
+-      const result = await once(api, context, async (_tx, registry) => {
++      return once(api, context, async (_tx, registry) => {
+         const item = remove(registry, id);
+         if (item) return `Cancelled #${id} (${item.cron === undefined ? 'once' : `cron "${item.cron}"`}): ${item.text}`;
+         const ids = Object.keys(registry.items);
+         return `No schedule #${id}. ${ids.length ? `Schedules: ${ids.map(each => `#${each}`).join(', ')}.` : 'There are none.'}`;
+       });
+-      // Best effort, after the record is gone: a task still asleep finds none when it wakes, and ends.
+-      if (taskId !== undefined) await abortTask?.(taskId, context).catch(() => undefined);
+-      return result;
+     },
+   });
+ 
+diff --git a/test/schedule/schedule.test.ts b/test/schedule/schedule.test.ts
+index 3f0f322..331c815 100644
+--- a/test/schedule/schedule.test.ts
++++ b/test/schedule/schedule.test.ts
+@@ -213,9 +213,9 @@ describe('scheduled wake-ups (offline)', { concurrency: false, timeout: 60_000 }
+     assert.equal(await ask(host, 'Stop it.'), 'Cancelled #1 (cron "0 9 * * *"): Morning summary.');
+     assert.equal(await ask(host, 'Stop it again.'), 'No schedule #1. There are none.');
+     assert.deepEqual(await listSchedules(host.instance.harness, host.instance.context), []);
+-    // Its sleeping task is aborted with it, and the next morning brings nothing.
+-    await until(async () => (await wakeTasks(host)).length === 0, 'the cancelled task to end');
++    // Its task wakes at the next morning, finds no record, and ends without a word.
+     await advance(host, day(5));
++    await until(async () => (await wakeTasks(host)).length === 0, 'the cancelled task to end');
+     assert.equal((await fires(host)).length, 2);
+   });
+ 
