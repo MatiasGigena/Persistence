@@ -62,16 +62,52 @@ Give each test its own temporary data directory.
 - Comment only the non-obvious why: an invariant, an SDK quirk, a recipe section.
   A function's doc comment states its contract.
 
-## Rules
+## Invariants
 
-- Keep persisted identifiers stable: extension, tool, entry, task and doc names, protocol ops,
-  memory kinds, settings keys and the state's file names. [test/repo/persisted-names.test.ts](test/repo/persisted-names.test.ts)
-  freezes them; add a new one there in the commit that persists it. A change to an existing one
-  needs a migration and an ADR.
-- One writer per database. Keep every write under the CLI's flock.
-- Record each new design decision as an ADR in [docs/decisions/](docs/decisions/).
-- Keep the list of deviations from the UniiChat recipe in
-  [docs/memory.md](docs/memory.md) current when you change `src/memory/`.
+Break one of these and existing chats break, or the chat's safety does. Most are held by a test or lint
+(named in brackets), but read them before you change the area.
+
+- **Persisted names are frozen.** Extension, tool, entry, task and doc names, protocol ops, memory kinds and
+  their `src` keys, settings keys and the state's file names: existing databases depend on them. Add a new one
+  in the commit that persists it; changing an existing one needs a migration and an ADR.
+  [`test/repo/persisted-names.test.ts`]
+- **One writer.** Every write to the database and its `.unii` directory happens in the one host process
+  under the CLI's flock. Launch through `bin/pi-durable`. [`test/config/config.test.ts`]
+- **Memory is Pi's alone.** The `uniichat` extension acts only on the root conversation; spawned agents get
+  it removed, and the schedules with it.
+- **Exactly-once delivery.** Agent messages and reports travel in `agents.deliver` tasks keyed by task ID,
+  wake-ups in `schedule.wake` tasks keyed by task ID and occurrence, memory appends are keyed by `src`.
+  Keep every replay path idempotent. [`test/agents/`, `test/schedule/`]
+- **Tools on, held to protected folders** (ADR 0025). Every tool runs through `GuardedEnv`
+  (`src/runtime/guard.ts`): the chat's state and credentials hidden, system folders read-only, bash in
+  bubblewrap [eslint: no bare `NodeExecutionEnv`]. `/tools on|off` lasts for the launch only; never persist
+  it. An SSH connector has its own local grant: its tools start off unless `--allow-tools` or `/tools on`
+  confirms them, and no reconnect or other device can grant them.
+- **Network tools stay in their lanes.** The `browser` connects through its own egress proxy, which checks
+  every connection and redirect: loopback and private addresses allowed, link-local and CGNAT never, public
+  ones only for an agent without `read`, `coding` or `autoreview`. `web_fetch` refuses every non-public
+  address. Agents without `coding` may message only Pi and their own subs, so web content cannot steer an
+  agent that has bash. [`test/tools/`, `test/agents/`]
+- **Reviewer reviews through autoreview, P0–P2** (ADR 0029). A missing, failed or incomplete review is a
+  blocker, never a manual clean verdict.
+- **No unauthenticated listener.** Loopback TCP behind `tailscale serve` with login, device and origin
+  checks, or a 0600 Unix socket; never a public address. [`test/repo/listeners.test.ts`, eslint]
+
+## Docs
+
+Update the doc of the area you change, in the same commit. `test/repo/docs-follow-code.test.ts` checks the
+first six rows against your branch; a commit trailer `Docs-unchanged: <why>` opts out.
+
+| Change | Doc |
+|---|---|
+| `src/memory/` | [docs/memory.md](docs/memory.md), with its list of deviations from the UniiChat recipe |
+| `src/agents/` | [docs/agents.md](docs/agents.md) |
+| `src/schedule/` | [docs/schedules.md](docs/schedules.md) |
+| `src/providers/`, model routes | [docs/models.md](docs/models.md) |
+| `src/protocol/`, what the server or a client sends | [docs/protocol.md](docs/protocol.md); bump `PROTOCOL` for anything not additive |
+| install, paths, recovery, backups | [docs/operations.md](docs/operations.md) |
+| the turn flow, persistence, a file's place | [docs/architecture.md](docs/architecture.md) |
+| a design decision | an ADR in [docs/decisions/](docs/decisions/) |
 
 ## Commits
 
